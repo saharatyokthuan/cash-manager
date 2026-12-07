@@ -1047,8 +1047,8 @@ function renderDashboard() {
   document.getElementById('dash-balance-total').textContent = formatCurrency(income - expense);
 
   renderCategoryPieChart(transactions);
-  renderIncomeExpenseBarChart();
-  renderBalanceLineChart();
+  renderIncomeExpenseBarChart(transactions);
+  renderBalanceLineChart(transactions);
 }
 
 // กราฟวงกลม: สัดส่วนรายจ่ายแยกตามหมวดหมู่ (ของช่วงเวลาที่เลือก)
@@ -1087,15 +1087,14 @@ function renderCategoryPieChart(transactions) {
 }
 
 // กราฟแท่ง: เปรียบเทียบรายรับ-รายจ่ายของแต่ละเดือน (ย้อนหลัง 6 เดือนล่าสุด)
-function renderIncomeExpenseBarChart() {
+function renderIncomeExpenseBarChart(transactions) {
   const canvas = document.getElementById('chart-income-expense-bar');
   if (typeof Chart === 'undefined') return;
 
-  const allTransactions = getTransactions();
   const months = getLastNMonths(6);
 
-  const incomeData = months.map(ym => sumByMonthAndType(allTransactions, ym, 'income'));
-  const expenseData = months.map(ym => sumByMonthAndType(allTransactions, ym, 'expense'));
+  const incomeData = months.map(ym => sumByMonthAndType(transactions, ym, 'income'));
+  const expenseData = months.map(ym => sumByMonthAndType(transactions, ym, 'expense'));
 
   if (incomeExpenseBarChart) incomeExpenseBarChart.destroy();
 
@@ -1117,17 +1116,23 @@ function renderIncomeExpenseBarChart() {
 }
 
 // กราฟเส้น: แนวโน้มเงินสะสม (คงเหลือสุทธิสะสม) ย้อนหลัง 6 เดือนล่าสุด
-function renderBalanceLineChart() {
+function renderBalanceLineChart(transactions) {
   const canvas = document.getElementById('chart-balance-line');
   if (typeof Chart === 'undefined') return;
 
-  const allTransactions = getTransactions();
   const months = getLastNMonths(6);
+  const filterValue = document.getElementById('dashboard-filter').value || 'all';
+  const periodStart = filterValue === 'all' ? months[0] : filterValue;
 
   let running = 0;
+  getTransactions().forEach(t => {
+    if (!t.date || t.date.slice(0, 7) >= periodStart) return;
+    if (t.type === 'income') running += Number(t.amount) || 0;
+    else running -= Number(t.amount) || 0;
+  });
   const balanceData = months.map(ym => {
-    const income = sumByMonthAndType(allTransactions, ym, 'income');
-    const expense = sumByMonthAndType(allTransactions, ym, 'expense');
+    const income = sumByMonthAndType(transactions, ym, 'income');
+    const expense = sumByMonthAndType(transactions, ym, 'expense');
     running += (income - expense);
     return running;
   });
