@@ -143,3 +143,52 @@ test('เชื่อมฐานข้อมูลไม่ได้ก่อ�
   assert.ok(text.includes('permission-denied'), text);
   assert.ok(text.includes('docs/firebase-setup.md'), text);
 });
+
+function monthKey(offset) {
+  const d = new Date();
+  const dt = new Date(d.getFullYear(), d.getMonth() + offset, 1);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function lastChart(ctx, type) {
+  return [...ctx.charts].reverse().find(c => c.type === type);
+}
+
+function series(chart, datasetIndex) {
+  return Array.from(chart.data.datasets[datasetIndex].data);
+}
+
+test('แดชบอร์ด: กราฟแท่งและเส้นใช้เดือนที่เลือก และเส้นยกยอดก่อนช่วง', () => {
+  const older = monthKey(-7);
+  const prev = monthKey(-1);
+  const curr = monthKey(0);
+  const ctx = boot({ ready: false });
+  ctx.store.data.transactions = [
+    { id: 'old', date: `${older}-10`, type: 'income', category: 'เงินเดือน', amount: 5000, note: '' },
+    { id: 'p-in', date: `${prev}-10`, type: 'income', category: 'เงินเดือน', amount: 1000, note: '' },
+    { id: 'p-out', date: `${prev}-11`, type: 'expense', category: 'อาหาร', amount: 400, note: '' },
+    { id: 'c-in', date: `${curr}-02`, type: 'income', category: 'โบนัส', amount: 200, note: '' },
+    { id: 'c-out', date: `${curr}-03`, type: 'expense', category: 'อาหาร', amount: 50, note: '' }
+  ];
+  ctx.store.emitReady();
+  ctx.w.document.querySelector('.nav-btn[data-page="dashboard"]').click();
+
+  const barAll = lastChart(ctx, 'bar');
+  const lineAll = lastChart(ctx, 'line');
+  assert.deepEqual(series(barAll, 0), [0, 0, 0, 0, 1000, 200]);
+  assert.deepEqual(series(barAll, 1), [0, 0, 0, 0, 400, 50]);
+  assert.deepEqual(series(lineAll, 0), [5000, 5000, 5000, 5000, 5600, 5750]);
+
+  ctx.$('dashboard-filter').value = curr;
+  ctx.$('dashboard-filter').dispatchEvent(new ctx.w.Event('change'));
+
+  const barMonth = lastChart(ctx, 'bar');
+  const lineMonth = lastChart(ctx, 'line');
+  assert.deepEqual(series(barMonth, 0), [0, 0, 0, 0, 0, 200]);
+  assert.deepEqual(series(barMonth, 1), [0, 0, 0, 0, 0, 50]);
+  assert.deepEqual(series(lineMonth, 0), [5600, 5600, 5600, 5600, 5600, 5750]);
+  assert.equal(ctx.$('dash-income-total').textContent, '฿200.00');
+  assert.equal(ctx.$('dash-expense-total').textContent, '฿50.00');
+  assert.equal(ctx.$('dash-balance-total').textContent, '฿150.00');
+  assert.deepEqual(ctx.errors, []);
+});
